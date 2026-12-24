@@ -1,0 +1,252 @@
+"""Transform one TeamBuildr assignment JSON into a Hevy workout payload."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from tb_hevy.mapping import MappingConfig, infer_workout_name
+
+DEFAULT_TZ = "Australia/Sydney"
+
+
+@dataclass
+class TransformedWorkout:
+    assign_date: str
+    session_date: str
+    trained_dates: list[str]
+    name: str
+    exercises: list[str]
+    payload: dict
+
+
+def parse_tb_timestamp(raw: str | None, tz: ZoneInfo) -> datetime | None:
+    if not raw:
+        return None
+    return datetime.strptime(raw, "%B %d, %Y %H:%M:%S").replace(tzinfo=tz)
+
+
+def _tb_item_name(item: dict) -> str:
+    ex = item.get("exercise") or {}
+    return (ex.get("name") or item.get("title") or "").strip()
+
+
+def _is_lift_item(item: dict) -> bool:
+    ex = item.get("exercise") or {}
+    ex_type = ex.get("type") or item.get("type")
+    return ex_type == "L" and bool(item.get("tableData"))
+
+
+def _parse_int(raw: object) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    s = str(raw).strip()
+    if not s or s.upper() == "AMAP":
+        return None
+    try:
+        return int(float(s))
+    except ValueError:
+        return None
+
+
+def _parse_weight(raw: object) -> int | float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    try:
+        val = float(s)
+    except ValueError:
+        return None
+    return int(val) if val == int(val) else val
+
+
+def _extract_logged_sets(rows: list[dict]) -> list[dict]:
+    sets: list[dict] = []
+    for row in rows:
+        vals = {v["valueName"]: v for v in row.get("values") or []}
+        w_raw = vals.get("primary1", {}).get("value")
+        r_raw = vals.get("reps", {}).get("value")
+        r_desc = (vals.get("reps", {}).get("valueDescription") or "").strip()
+
+        weight = _parse_weight(w_raw)
+        if r_desc == "Secs":
+            reps = None
+            duration = _parse_int(r_raw)
+        else:
+            reps = _parse_int(r_raw)
+            duration = None
+
+        # Skip completely empty/unlogged sets (e.g. AMAP placeholders with no data)
+        if weight is None and reps is None and duration is None:
+            continue
+
+        sets.append(
+            {
+                "index": len(sets),
+                "completed": True,
+                "indicator": "normal",
+                "weight": weight,
+                "reps": reps,
+                "distance": None,
+                "duration": duration,
+            }
+        )
+    return sets
+
+
+def _build_exercise_notes(item: dict, rows: list[dict], note_prefix: str = "") -> str:
+    parts: list[str] = []
+
+    def add(text: str | None) -> None:
+        if not text:
+            return
+        cleaned = "\n".join(line.strip() for line in text.replace("\r\n", "\n").splitlines()).strip()
+        if cleaned and cleaned not in parts:
+            parts.append(cleaned)
+
+    add(note_prefix)
+    add(item.get("additionalInformation"))
+    add(item.get("text"))
+    sub = (item.get("subTitle") or "").strip()
+    if sub and not any(sub in p for p in parts):
+        parts.append(sub)
+
+    pcts = [row.get("percentage") for row in rows if row.get("percentage") is not None]
+    if pcts:
+        parts.append("Set %: " + ", ".join(f"{int(p)}%" for p in pcts))
+
+    return "\n".join(parts).strip()[:2048]
+
+
+def _build_description(
+    assign_date: str,
+    trained_dates: list[str],
+    coach_title: str,
+) -> str:
+    parts = [f"Synced from Teambuildr · assigned {assign_date}"]
+    if len(trained_dates) > 1:
+        parts.append("trained " + ", ".join(trained_dates))
+    clean_title = coach_title.strip()
+    if clean_title and clean_title.lower() != "untitled workout":
+        parts.append(clean_title)
+    return " · ".join(parts)
+
+
+def is_jump_day_assignment(tb: dict) -> bool:
+    for item in tb.get("workoutItems") or []:
+        if _tb_item_name(item).lower() == "jump session":
+            return True
+    return False
+
+
+def transform_assignment(
+    tb: dict,
+    assign_date: str,
+    config: MappingConfig,
+    by_title: dict[str, str],
+    tz: ZoneInfo,
+    *,
+    workout_name: str | None = None,
+) -> tuple[TransformedWorkout | None, str | None]:
+    """Convert one TB assignment into a Hevy workout payload, or (None, skip_reason)."""
+    if is_jump_day_assignment(tb):
+        return None, "jump session (skipped)"
+
+    exercises: list[dict] = []
+    hevy_titles: list[str] = []
+    tb_names: list[str] = []
+    starts: list[datetime] = []
+    ends: list[datetime] = []
+    has_main_lift = False
+
+    for item in tb.get("workoutItems") or []:
+        if not _is_lift_item(item):
+            continue
+        tb_name = _tb_item_name(item)
+        if not tb_name or config.is_skipped(tb_name):
+            continue
+
+        rows = item.get("tableData") or []
+        sets = _extract_logged_sets(rows)
+        if not sets:
+            continue
+
+        resolved = config.resolve(tb_name, by_title)
+        if not config.is_isometric_only(tb_name):
+            has_main_lift = True
+
+        fts = parse_tb_timestamp(item.get("firstActivityTimestamp"), tz)
+        lts = parse_tb_timestamp(item.get("latestActivityTimestamp"), tz)
+        if fts:
+            starts.append(fts)
+        if lts:
+            ends.append(lts)
+
+        hevy_titles.append(resolved.hevy_title)
+        tb_names.append(tb_name)
+        exercises.append(
+            {
+                "title": resolved.hevy_title,
+                "id": resolved.template_id,
+                "autoRestTimerSeconds": 90,
+                "notes": _build_exercise_notes(item, rows, resolved.note_prefix),
+                "routineNotes": "",
+                "sets": sets,
+            }
+        )
+
+    if not exercises:
+        return None, "no logged lifts"
+    if not has_main_lift:
+        return None, "isometric / warmup only"
+
+    if starts:
+        start_dt = min(starts)
+        trained_dates = sorted({dt.date().isoformat() for dt in starts})
+        same_day_ends = [dt for dt in (ends + starts) if dt.date() == start_dt.date()]
+        end_dt = max(same_day_ends) if same_day_ends else start_dt
+        if end_dt <= start_dt:
+            end_dt = start_dt + timedelta(minutes=45)
+    else:
+        d = date.fromisoformat(assign_date)
+        start_dt = datetime(d.year, d.month, d.day, 12, 0, tzinfo=tz)
+        end_dt = start_dt + timedelta(minutes=45)
+        trained_dates = [assign_date]
+
+    name = infer_workout_name(hevy_titles, tb_names, start_dt, override=workout_name)
+    desc = _build_description(assign_date, trained_dates, tb.get("title") or "")
+
+    payload = {
+        "workout": {
+            "clientId": str(uuid.uuid4()),
+            "name": name,
+            "description": desc,
+            "imageUrls": None,
+            "exercises": exercises,
+            "startTime": int(start_dt.timestamp()),
+            "endTime": int(end_dt.timestamp()),
+            "weight": 0,
+            "useAutoDurationTimer": False,
+            "trackWorkoutAsRoutine": False,
+            "appleWatch": False,
+        },
+        "emptyResponse": True,
+        "updateRoutineValues": False,
+    }
+    return (
+        TransformedWorkout(
+            assign_date=assign_date,
+            session_date=start_dt.date().isoformat(),
+            trained_dates=trained_dates,
+            name=name,
+            exercises=hevy_titles,
+            payload=payload,
+        ),
+        None,
+    )

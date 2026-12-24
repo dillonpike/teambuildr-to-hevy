@@ -1,0 +1,4 @@
+curl-cffi
+pycryptodome
+hevy-unofficial
+browser-cookie3

@@ -1,0 +1,12 @@
+{
+  "by_weekday": {
+    "Monday": "Jump Session",
+    "Tuesday": "Leg 1",
+    "Wednesday": "General + Upper 1",
+    "Thursday": "Jump Session",
+    "Friday": "Leg 2",
+    "Saturday": "Upper 2",
+    "Sunday": "Rest"
+  },
+  "fallback": "{weekday}"
+}

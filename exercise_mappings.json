@@ -1,0 +1,71 @@
+{
+  "skip_exercises": [
+    "Jump Session",
+    "Double Leg Depth Landing"
+  ],
+  "isometric_only_exercises": [
+    "Manual Isometric Hold",
+    "Calf Raise"
+  ],
+  "custom_exercises": {
+    "Leg Isometric Hold": {
+      "exercise_type": "weight_duration",
+      "muscle_group": "quadriceps",
+      "equipment_category": "other",
+      "other_muscles": ["glutes"]
+    },
+    "Calf Isometric Hold": {
+      "exercise_type": "weight_duration",
+      "muscle_group": "calves",
+      "equipment_category": "other",
+      "other_muscles": []
+    },
+    "Weighted Jump": {
+      "exercise_type": "weight_reps",
+      "muscle_group": "quadriceps",
+      "equipment_category": "barbell",
+      "other_muscles": ["glutes", "calves"]
+    }
+  },
+  "mappings": {
+    "Manual Isometric Hold": { "hevy_title": "Leg Isometric Hold" },
+    "Calf Raise": { "hevy_title": "Calf Isometric Hold" },
+    "Barbell Back Squat": { "hevy_title": "Squat (Barbell)" },
+    "Front Squat": { "hevy_title": "Front Squat" },
+    "Box Squat": { "hevy_title": "Box Squat (Barbell)" },
+    "Pin Squat": { "hevy_title": "Box Squat (Barbell)", "note_prefix": "Teambuildr: Pin Squat" },
+    "RDL (Romanian Deadlift)": { "hevy_title": "Romanian Deadlift (Barbell)" },
+    "Single Leg RDL": { "hevy_title": "Single Leg Romanian Deadlift (Dumbbell)" },
+    "Nordic Hamstring Curl": { "hevy_title": "Lying Leg Curl (Machine)" },
+    "Single Leg Glute Bridge": { "hevy_title": "Hip Thrust (Machine)", "note_prefix": "Single leg" },
+    "Leg Press": { "hevy_title": "Leg Press (Machine)" },
+    "DB Walking Lunge": { "hevy_title": "Walking Lunge (Dumbbell)" },
+    "Smith Machine Calf Raise": { "hevy_title": "Standing Calf Raise (Smith)" },
+    "Single Leg DB Calf Raises": { "hevy_title": "Single Leg Standing Calf Raise (Dumbbell)" },
+    "Clean Pull": { "hevy_title": "Clean Pull" },
+    "Power Clean": { "hevy_title": "Power Clean" },
+    "Hang Power Clean": { "hevy_title": "Hang Clean" },
+    "Hex Bar Jump": { "hevy_title": "Weighted Jump", "note_prefix": "Teambuildr: Hex Bar Jump" },
+    "Barbell Squat Jumps": { "hevy_title": "Weighted Jump", "note_prefix": "Teambuildr: Barbell Squat Jumps" },
+    "Barbell Bench Press": { "hevy_title": "Bench Press (Barbell)" },
+    "Incline Bench Press": { "hevy_title": "Incline Bench Press (Smith Machine)" },
+    "DB Bench Press": { "hevy_title": "Bench Press (Dumbbell)" },
+    "Barbell Overhead Press": { "hevy_title": "Overhead Press (Barbell)" },
+    "DB OH Press": { "hevy_title": "Shoulder Press (Dumbbell)" },
+    "Lat Pull Down": { "hevy_title": "Lat Pulldown (Cable)" },
+    "Pull-Ups": { "hevy_title": "Pull Up (Weighted)" },
+    "Weighted Dips": { "hevy_title": "Chest Dip (Weighted)" },
+    "Chest Supported Row": { "hevy_title": "Chest Supported Incline Row (Dumbbell)" },
+    "Single Arm DB Row": { "hevy_title": "Dumbbell Row" },
+    "Dumbbell Row": { "hevy_title": "Bent Over Row (Dumbbell)" },
+    "Cable Fly": { "hevy_title": "Cable Fly Crossovers" },
+    "DB Fly": { "hevy_title": "Chest Fly (Dumbbell)" },
+    "Cable Crossover": { "hevy_title": "Rear Delt Reverse Fly (Cable)" },
+    "cable lateral raise": { "hevy_title": "Lateral Raise (Cable)" },
+    "DB Side Raise": { "hevy_title": "Lateral Raise (Dumbbell)" },
+    "DB Front Raise": { "hevy_title": "Front Raise (Dumbbell)" },
+    "Barbell Curl": { "hevy_title": "Bicep Curl (Barbell)" },
+    "Tricep Push Down": { "hevy_title": "Triceps Rope Pushdown" },
+    "Hanging Ab Series": { "hevy_title": "Hanging Leg Raise" }
+  }
+}

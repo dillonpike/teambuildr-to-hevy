@@ -1,0 +1,17 @@
+# Local secrets & runtime state
+hevy-tokens.json
+hevy-teambuildr-sync-ids.json
+.env
+
+# Cached personal workout & catalog data
+tb-cache/
+hevy-cache/
+tb-workout-*.json
+
+# Python
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.DS_Store
