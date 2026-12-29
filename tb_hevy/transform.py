@@ -27,7 +27,7 @@ def parse_tb_timestamp(raw: str | None, tz: ZoneInfo) -> datetime | None:
         return None
     return (
         datetime.strptime(raw, "%B %d, %Y %H:%M:%S")
-        .replace(tzinfo=ZoneInfo("UTC"))
+        .replace(tzinfo=ZoneInfo("America/New_York"))
         .astimezone(tz)
     )
 
