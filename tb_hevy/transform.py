@@ -156,17 +156,17 @@ def _estimate_duration_seconds(
     starts: list[datetime],
     ends: list[datetime],
 ) -> int:
-    """Use TeamBuildr sessionDurationInSeconds when plausible, else sum contiguous clusters."""
+    """Use TeamBuildr sessionDurationInSeconds when plausible (10m–2.5h), else sum contiguous clusters."""
     tb_dur = tb.get("sessionDurationInSeconds")
-    if isinstance(tb_dur, (int, float)) and 600 <= tb_dur <= 14400:
+    if isinstance(tb_dur, (int, float)) and 600 <= tb_dur <= 9000:
         return int(tb_dur)
 
     all_ts = sorted(starts + ends)
     if len(all_ts) < 2:
         return 45 * 60
 
-    # Group timestamps separated by <= 4 hours into clusters (handles midnight crossings & 2-day splits)
-    max_gap = 4 * 3600
+    # Group timestamps separated by <= 1 hour into clusters (ignores early-morning iso holds & late checkboxes)
+    max_gap = 3600
     total = 0
     cluster_start = all_ts[0]
     cluster_end = all_ts[0]
@@ -204,8 +204,10 @@ def transform_assignment(
     exercises: list[dict] = []
     hevy_titles: list[str] = []
     tb_names: list[str] = []
-    starts: list[datetime] = []
-    ends: list[datetime] = []
+    main_starts: list[datetime] = []
+    main_ends: list[datetime] = []
+    iso_starts: list[datetime] = []
+    iso_ends: list[datetime] = []
     has_main_lift = False
     seen_circuits: set[str] = set()
 
@@ -222,13 +224,6 @@ def transform_assignment(
             if not resolved_c or not resolved_c.default_sets:
                 continue
             seen_circuits.add(circuit_key)
-
-            fts = parse_tb_timestamp(item.get("firstActivityTimestamp"), tz)
-            lts = parse_tb_timestamp(item.get("latestActivityTimestamp"), tz)
-            if fts:
-                starts.append(fts)
-            if lts:
-                ends.append(lts)
 
             notes = (
                 _build_exercise_notes(item, [], resolved_c.note_prefix)
@@ -258,15 +253,22 @@ def transform_assignment(
             continue
 
         resolved = config.resolve(tb_name, by_title, assign_date=assign_date)
-        if not config.is_isometric_only(tb_name):
+        is_iso = config.is_isometric_only(tb_name)
+        if not is_iso:
             has_main_lift = True
 
         fts = parse_tb_timestamp(item.get("firstActivityTimestamp"), tz)
         lts = parse_tb_timestamp(item.get("latestActivityTimestamp"), tz)
-        if fts:
-            starts.append(fts)
-        if lts:
-            ends.append(lts)
+        if is_iso:
+            if fts:
+                iso_starts.append(fts)
+            if lts:
+                iso_ends.append(lts)
+        else:
+            if fts:
+                main_starts.append(fts)
+            if lts:
+                main_ends.append(lts)
 
         hevy_titles.append(resolved.hevy_title)
         tb_names.append(tb_name)
@@ -285,6 +287,21 @@ def transform_assignment(
         return None, "no logged lifts"
     if not has_main_lift:
         return None, "isometric / warmup only"
+
+    if main_starts:
+        earliest_main = min(main_starts)
+        # Keep isometric hold start time if done within 1 hour of the main lifts
+        nearby_iso_starts = [
+            ts for ts in iso_starts if 0 <= (earliest_main - ts).total_seconds() <= 3600
+        ]
+        nearby_iso_ends = [
+            ts for ts in iso_ends if abs((ts - earliest_main).total_seconds()) <= 7200
+        ]
+        starts = main_starts + nearby_iso_starts
+        ends = main_ends + nearby_iso_ends
+    else:
+        starts = iso_starts
+        ends = iso_ends
 
     if starts:
         start_dt = min(starts)
