@@ -58,9 +58,19 @@
     "Chest Supported Row": { "hevy_title": "Chest Supported Incline Row (Dumbbell)" },
     "Single Arm DB Row": { "hevy_title": "Dumbbell Row" },
     "Dumbbell Row": { "hevy_title": "Bent Over Row (Dumbbell)" },
-    "Cable Fly": { "hevy_title": "Cable Fly Crossovers" },
+    "Cable Fly": {
+      "hevy_title": "Cable Fly Crossovers",
+      "from_date": {
+        "2026-12-12": { "hevy_title": "Chest Fly (Machine)" }
+      }
+    },
     "DB Fly": { "hevy_title": "Chest Fly (Dumbbell)" },
-    "Cable Crossover": { "hevy_title": "Rear Delt Reverse Fly (Cable)" },
+    "Cable Crossover": {
+      "hevy_title": "Rear Delt Reverse Fly (Cable)",
+      "from_date": {
+        "2026-12-26": { "hevy_title": "Rear Delt Reverse Fly (Machine)" }
+      }
+    },
     "cable lateral raise": { "hevy_title": "Lateral Raise (Cable)" },
     "DB Side Raise": { "hevy_title": "Lateral Raise (Dumbbell)" },
     "DB Front Raise": { "hevy_title": "Front Raise (Dumbbell)" },

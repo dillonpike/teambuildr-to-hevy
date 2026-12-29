@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from tb_hevy.auth import STORE
@@ -60,15 +60,24 @@ class MappingConfig:
     def is_isometric_only(self, tb_name: str) -> bool:
         return tb_name.strip().lower() in self.isometric_only_exercises
 
-    def resolve(self, tb_name: str, by_title: dict[str, str]) -> ResolvedExercise:
+    def resolve(
+        self, tb_name: str, by_title: dict[str, str], *, assign_date: str | None = None
+    ) -> ResolvedExercise:
         clean = tb_name.strip()
         low = clean.lower()
         by_lower = {title.lower(): (title, tid) for title, tid in by_title.items()}
 
         entry = self.mappings.get(low)
         if entry:
-            target = entry["hevy_title"].strip()
-            note_prefix = (entry.get("note_prefix") or "").strip()
+            effective = entry
+            if assign_date and isinstance(entry.get("from_date"), dict):
+                matching = [
+                    d for d in sorted(entry["from_date"].keys()) if d <= assign_date
+                ]
+                if matching:
+                    effective = {**entry, **entry["from_date"][matching[-1]]}
+            target = effective["hevy_title"].strip()
+            note_prefix = (effective.get("note_prefix") or "").strip()
             hit = by_lower.get(target.lower())
             if not hit:
                 raise UnmappedExerciseError(
@@ -85,15 +94,47 @@ class MappingConfig:
         )
 
 
+def format_block_week_suffix(assign_date: str) -> str:
+    """Return ' - Week N' or ' - Week N (Deload)' based on block_cycle config."""
+    if not NAME_RULES_FILE.is_file():
+        return ""
+    cfg = json.loads(NAME_RULES_FILE.read_text())
+    cycle = cfg.get("block_cycle")
+    if not isinstance(cycle, dict) or not cycle.get("week1_monday"):
+        return ""
+    anchor = date.fromisoformat(cycle["week1_monday"])
+    weeks_per_block = int(cycle.get("weeks_per_block", 4))
+    deload_week = int(cycle.get("deload_week", weeks_per_block))
+    d = date.fromisoformat(assign_date)
+    d_monday = d - timedelta(days=d.weekday())
+    week_num = (((d_monday - anchor).days // 7) % weeks_per_block) + 1
+    if week_num == deload_week:
+        return f" - Week {week_num} (Deload)"
+    return f" - Week {week_num}"
+
+
 def infer_workout_name(
     hevy_titles: list[str],
     tb_names: list[str],
     session_start: datetime,
     *,
+    assign_date: str | None = None,
     override: str | None = None,
 ) -> str:
     if override and override.strip():
         return override.strip()
+
+    base = _infer_base_workout_name(hevy_titles, tb_names, session_start)
+    if assign_date:
+        return f"{base}{format_block_week_suffix(assign_date)}"
+    return base
+
+
+def _infer_base_workout_name(
+    hevy_titles: list[str],
+    tb_names: list[str],
+    session_start: datetime,
+) -> str:
 
     blob = " | ".join(hevy_titles).lower()
     tb_blob = " | ".join(tb_names).lower()

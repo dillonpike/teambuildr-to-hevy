@@ -25,7 +25,11 @@ class TransformedWorkout:
 def parse_tb_timestamp(raw: str | None, tz: ZoneInfo) -> datetime | None:
     if not raw:
         return None
-    return datetime.strptime(raw, "%B %d, %Y %H:%M:%S").replace(tzinfo=tz)
+    return (
+        datetime.strptime(raw, "%B %d, %Y %H:%M:%S")
+        .replace(tzinfo=ZoneInfo("UTC"))
+        .astimezone(tz)
+    )
 
 
 def _tb_item_name(item: dict) -> str:
@@ -124,18 +128,34 @@ def _build_exercise_notes(item: dict, rows: list[dict], note_prefix: str = "") -
     return "\n".join(parts).strip()[:2048]
 
 
-def _build_description(
-    assign_date: str,
-    trained_dates: list[str],
-    coach_title: str,
-) -> str:
-    parts = [f"Synced from Teambuildr · assigned {assign_date}"]
-    if len(trained_dates) > 1:
-        parts.append("trained " + ", ".join(trained_dates))
-    clean_title = coach_title.strip()
-    if clean_title and clean_title.lower() != "untitled workout":
-        parts.append(clean_title)
-    return " · ".join(parts)
+def _estimate_duration_seconds(
+    tb: dict,
+    starts: list[datetime],
+    ends: list[datetime],
+) -> int:
+    """Use TeamBuildr sessionDurationInSeconds when plausible, else sum contiguous clusters."""
+    tb_dur = tb.get("sessionDurationInSeconds")
+    if isinstance(tb_dur, (int, float)) and 600 <= tb_dur <= 14400:
+        return int(tb_dur)
+
+    all_ts = sorted(starts + ends)
+    if len(all_ts) < 2:
+        return 45 * 60
+
+    # Group timestamps separated by <= 4 hours into clusters (handles midnight crossings & 2-day splits)
+    max_gap = 4 * 3600
+    total = 0
+    cluster_start = all_ts[0]
+    cluster_end = all_ts[0]
+    for ts in all_ts[1:]:
+        if (ts - cluster_end).total_seconds() <= max_gap:
+            cluster_end = ts
+        else:
+            total += max(int((cluster_end - cluster_start).total_seconds()), 10 * 60)
+            cluster_start = ts
+            cluster_end = ts
+    total += max(int((cluster_end - cluster_start).total_seconds()), 10 * 60)
+    return max(total, 20 * 60)
 
 
 def is_jump_day_assignment(tb: dict) -> bool:
@@ -177,7 +197,7 @@ def transform_assignment(
         if not sets:
             continue
 
-        resolved = config.resolve(tb_name, by_title)
+        resolved = config.resolve(tb_name, by_title, assign_date=assign_date)
         if not config.is_isometric_only(tb_name):
             has_main_lift = True
 
@@ -209,18 +229,22 @@ def transform_assignment(
     if starts:
         start_dt = min(starts)
         trained_dates = sorted({dt.date().isoformat() for dt in starts})
-        same_day_ends = [dt for dt in (ends + starts) if dt.date() == start_dt.date()]
-        end_dt = max(same_day_ends) if same_day_ends else start_dt
-        if end_dt <= start_dt:
-            end_dt = start_dt + timedelta(minutes=45)
+        dur_secs = _estimate_duration_seconds(tb, starts, ends)
+        end_dt = start_dt + timedelta(seconds=dur_secs)
     else:
         d = date.fromisoformat(assign_date)
         start_dt = datetime(d.year, d.month, d.day, 12, 0, tzinfo=tz)
         end_dt = start_dt + timedelta(minutes=45)
         trained_dates = [assign_date]
 
-    name = infer_workout_name(hevy_titles, tb_names, start_dt, override=workout_name)
-    desc = _build_description(assign_date, trained_dates, tb.get("title") or "")
+    name = infer_workout_name(
+        hevy_titles,
+        tb_names,
+        start_dt,
+        assign_date=assign_date,
+        override=workout_name,
+    )
+    desc = ""
 
     payload = {
         "workout": {

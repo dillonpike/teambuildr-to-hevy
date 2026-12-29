@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from zoneinfo import ZoneInfo
 
+from tb_hevy.auth import STORE
 from tb_hevy.hevy import (
     HevyClient,
     append_manifest_id,
@@ -18,6 +20,24 @@ from tb_hevy.teambuildr import TeambuildrClient
 from tb_hevy.transform import transform_assignment
 
 _ASSIGNED_RE = re.compile(r"assigned (\d{4}-\d{2}-\d{2})")
+SYNC_STATE_FILE = STORE / "sync-state.json"
+
+
+def _load_sync_state() -> dict[str, str]:
+    """Return mapping of assign_date (YYYY-MM-DD) -> hevy_workout_id."""
+    if not SYNC_STATE_FILE.is_file():
+        return {}
+    try:
+        data = json.loads(SYNC_STATE_FILE.read_text())
+        if isinstance(data, dict):
+            return {str(k): str(v) for k, v in data.items()}
+    except json.JSONDecodeError:
+        pass
+    return {}
+
+
+def _save_sync_state(state: dict[str, str]) -> None:
+    SYNC_STATE_FILE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def _months_covering(start: date, end: date) -> list[tuple[int, int]]:
@@ -38,6 +58,15 @@ def _synced_assignment_dates(hevy: HevyClient, start: date, end: date) -> set[st
         desc = w.get("description") or ""
         for m in _ASSIGNED_RE.finditer(desc):
             seen.add(m.group(1))
+    # Also include local sync-state.json entries (needed when descriptions are blank)
+    state = _load_sync_state()
+    for assign_iso, wid in state.items():
+        if start.isoformat() <= assign_iso <= end.isoformat():
+            try:
+                hevy.get_workout(wid)
+                seen.add(assign_iso)
+            except Exception:
+                continue
     return seen
 
 
@@ -47,10 +76,14 @@ def purge_teambuildr_workouts(hevy: HevyClient, *, dry_run: bool = False) -> dic
     for wid in load_manifest_ids():
         if wid not in ids:
             ids.append(wid)
+    for wid in _load_sync_state().values():
+        if wid and wid not in ids:
+            ids.append(wid)
     if not dry_run:
         for wid in ids:
             hevy.delete_workout(wid)
         clear_manifest()
+        _save_sync_state({})
     return {"purged": len(ids), "ids": ids, "dry_run": dry_run}
 
 
@@ -133,6 +166,9 @@ def sync_range(
             wid = out.get("id")
             if wid:
                 append_manifest_id(wid)
+                state = _load_sync_state()
+                state[iso] = wid
+                _save_sync_state(state)
             already.add(iso)
             results.append(
                 {

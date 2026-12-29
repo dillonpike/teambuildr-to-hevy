@@ -8,5 +8,10 @@
     "Saturday": "Upper 2",
     "Sunday": "Rest"
   },
+  "block_cycle": {
+    "week1_monday": "2026-12-07",
+    "weeks_per_block": 4,
+    "deload_week": 4
+  },
   "fallback": "{weekday}"
 }

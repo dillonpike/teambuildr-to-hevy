@@ -1,6 +1,7 @@
 # Local secrets & runtime state
 hevy-tokens.json
 hevy-teambuildr-sync-ids.json
+sync-state.json
 .env
 
 # Cached personal workout & catalog data
