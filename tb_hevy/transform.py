@@ -10,6 +10,13 @@ from zoneinfo import ZoneInfo
 from tb_hevy.mapping import MappingConfig, infer_workout_name
 
 DEFAULT_TZ = "Australia/Sydney"
+CLIENT_ID_NAMESPACE = uuid.UUID("6e3c9c24-8e6f-4d1f-9a5d-2c5f9b4d1a01")
+
+
+def deterministic_client_id(assign_date: str, account_code: int | str | None = None) -> str:
+    """Deterministic RFC-4122 UUIDv5 for (account_code, assign_date) to aid idempotency."""
+    acct = str(account_code) if account_code is not None else "default"
+    return str(uuid.uuid5(CLIENT_ID_NAMESPACE, f"teambuildr-to-hevy:{acct}:{assign_date}"))
 
 
 @dataclass
@@ -196,6 +203,7 @@ def transform_assignment(
     tz: ZoneInfo,
     *,
     workout_name: str | None = None,
+    account_code: int | str | None = None,
 ) -> tuple[TransformedWorkout | None, str | None]:
     """Convert one TB assignment into a Hevy workout payload, or (None, skip_reason)."""
     if is_jump_day_assignment(tb):
@@ -295,7 +303,7 @@ def transform_assignment(
             ts for ts in iso_starts if 0 <= (earliest_main - ts).total_seconds() <= 3600
         ]
         nearby_iso_ends = [
-            ts for ts in iso_ends if abs((ts - earliest_main).total_seconds()) <= 7200
+            ts for ts in iso_ends if -3600 <= (ts - earliest_main).total_seconds() <= 7200
         ]
         starts = main_starts + nearby_iso_starts
         ends = main_ends + nearby_iso_ends
@@ -325,7 +333,7 @@ def transform_assignment(
 
     payload = {
         "workout": {
-            "clientId": str(uuid.uuid4()),
+            "clientId": deterministic_client_id(assign_date, account_code=account_code),
             "name": name,
             "description": desc,
             "imageUrls": None,

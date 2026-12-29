@@ -1,0 +1,4 @@
+# Optional macOS / desktop browser cookie extraction dependencies
+-r requirements.txt
+browser-cookie3==0.20.1
+pycryptodome==4.8.0

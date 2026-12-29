@@ -1,4 +1,3 @@
-curl-cffi
-pycryptodome
-hevy-unofficial
-browser-cookie3
+# Core pinned dependencies (Linux / unattended servers — no browser cookie deps)
+curl-cffi==0.17.1
+hevy-unofficial==0.0.2a0
