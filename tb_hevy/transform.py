@@ -43,6 +43,29 @@ def _is_lift_item(item: dict) -> bool:
     return ex_type == "L" and bool(item.get("tableData"))
 
 
+def _is_completed_circuit_item(item: dict) -> bool:
+    ex = item.get("exercise") or {}
+    ex_type = ex.get("type") or item.get("type")
+    return ex_type == "C" and bool(item.get("fullyCompleted"))
+
+
+def _build_default_sets(specs: list[dict]) -> list[dict]:
+    sets: list[dict] = []
+    for spec in specs:
+        sets.append(
+            {
+                "index": len(sets),
+                "completed": True,
+                "indicator": "normal",
+                "weight": spec.get("weight"),
+                "reps": spec.get("reps"),
+                "distance": None,
+                "duration": spec.get("duration"),
+            }
+        )
+    return sets
+
+
 def _parse_int(raw: object) -> int | None:
     if raw is None or isinstance(raw, bool):
         return None
@@ -111,7 +134,7 @@ def _build_exercise_notes(item: dict, rows: list[dict], note_prefix: str = "") -
         if not text:
             return
         cleaned = "\n".join(line.strip() for line in text.replace("\r\n", "\n").splitlines()).strip()
-        if cleaned and cleaned not in parts:
+        if cleaned and not any(cleaned in p for p in parts):
             parts.append(cleaned)
 
     add(note_prefix)
@@ -184,12 +207,49 @@ def transform_assignment(
     starts: list[datetime] = []
     ends: list[datetime] = []
     has_main_lift = False
+    seen_circuits: set[str] = set()
 
     for item in tb.get("workoutItems") or []:
-        if not _is_lift_item(item):
-            continue
         tb_name = _tb_item_name(item)
         if not tb_name or config.is_skipped(tb_name):
+            continue
+
+        if _is_completed_circuit_item(item):
+            circuit_key = tb_name.lower()
+            if circuit_key in seen_circuits:
+                continue
+            resolved_c = config.resolve_circuit(tb_name, by_title)
+            if not resolved_c or not resolved_c.default_sets:
+                continue
+            seen_circuits.add(circuit_key)
+
+            fts = parse_tb_timestamp(item.get("firstActivityTimestamp"), tz)
+            lts = parse_tb_timestamp(item.get("latestActivityTimestamp"), tz)
+            if fts:
+                starts.append(fts)
+            if lts:
+                ends.append(lts)
+
+            notes = (
+                _build_exercise_notes(item, [], resolved_c.note_prefix)
+                if resolved_c.use_tb_notes
+                else resolved_c.note_prefix
+            )
+            hevy_titles.append(resolved_c.hevy_title)
+            tb_names.append(tb_name)
+            exercises.append(
+                {
+                    "title": resolved_c.hevy_title,
+                    "id": resolved_c.template_id,
+                    "autoRestTimerSeconds": 90,
+                    "notes": notes,
+                    "routineNotes": "",
+                    "sets": _build_default_sets(resolved_c.default_sets),
+                }
+            )
+            continue
+
+        if not _is_lift_item(item):
             continue
 
         rows = item.get("tableData") or []

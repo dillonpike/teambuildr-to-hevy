@@ -40,8 +40,18 @@
     "Single Leg Glute Bridge": { "hevy_title": "Hip Thrust (Machine)", "note_prefix": "Single leg" },
     "Leg Press": { "hevy_title": "Leg Press (Machine)" },
     "DB Walking Lunge": { "hevy_title": "Walking Lunge (Dumbbell)" },
-    "Smith Machine Calf Raise": { "hevy_title": "Standing Calf Raise (Smith)" },
-    "Single Leg DB Calf Raises": { "hevy_title": "Single Leg Standing Calf Raise (Dumbbell)" },
+    "Smith Machine Calf Raise": {
+      "hevy_title": "Standing Calf Raise (Smith)",
+      "from_date": {
+        "2026-09-25": { "hevy_title": "Standing Calf Raise (Smith)", "note_prefix": "Single leg" }
+      }
+    },
+    "Single Leg DB Calf Raises": {
+      "hevy_title": "Single Leg Standing Calf Raise (Dumbbell)",
+      "from_date": {
+        "2026-11-27": { "hevy_title": "Standing Calf Raise (Smith)", "note_prefix": "Single leg" }
+      }
+    },
     "Clean Pull": { "hevy_title": "Clean Pull" },
     "Power Clean": { "hevy_title": "Power Clean" },
     "Hang Power Clean": { "hevy_title": "Hang Clean" },
@@ -77,5 +87,25 @@
     "Barbell Curl": { "hevy_title": "Bicep Curl (Barbell)" },
     "Tricep Push Down": { "hevy_title": "Triceps Rope Pushdown" },
     "Hanging Ab Series": { "hevy_title": "Hanging Leg Raise" }
+  },
+  "circuit_mappings": {
+    "General Strength: Core": {
+      "hevy_title": "Crunch (Machine)",
+      "default_sets": [
+        { "weight": 25, "reps": 10 },
+        { "weight": 27.5, "reps": 10 },
+        { "weight": 30, "reps": 10 }
+      ],
+      "use_tb_notes": false
+    },
+    "General Strength: Isometric Core": {
+      "hevy_title": "Plank",
+      "default_sets": [
+        { "duration": 30 },
+        { "duration": 30 },
+        { "duration": 30 }
+      ],
+      "use_tb_notes": true
+    }
   }
 }

@@ -35,12 +35,23 @@ class ResolvedExercise:
     note_prefix: str = ""
 
 
+@dataclass(frozen=True)
+class ResolvedCircuit:
+    tb_name: str
+    hevy_title: str
+    template_id: str
+    default_sets: list[dict]
+    use_tb_notes: bool = True
+    note_prefix: str = ""
+
+
 @dataclass
 class MappingConfig:
     skip_exercises: set[str]
     isometric_only_exercises: set[str]
     custom_exercises: dict[str, dict]
     mappings: dict[str, dict]
+    circuit_mappings: dict[str, dict]
 
     @classmethod
     def load(cls, path: Path = MAPPINGS_FILE) -> MappingConfig:
@@ -52,6 +63,32 @@ class MappingConfig:
             },
             custom_exercises=dict(data.get("custom_exercises") or {}),
             mappings={k.strip().lower(): v for k, v in (data.get("mappings") or {}).items()},
+            circuit_mappings={
+                k.strip().lower(): v for k, v in (data.get("circuit_mappings") or {}).items()
+            },
+        )
+
+    def resolve_circuit(
+        self, tb_name: str, by_title: dict[str, str]
+    ) -> ResolvedCircuit | None:
+        clean = tb_name.strip()
+        entry = self.circuit_mappings.get(clean.lower())
+        if not entry:
+            return None
+        by_lower = {title.lower(): (title, tid) for title, tid in by_title.items()}
+        target = entry["hevy_title"].strip()
+        hit = by_lower.get(target.lower())
+        if not hit:
+            raise UnmappedExerciseError(
+                f"Mapped Hevy exercise {target!r} (for TeamBuildr circuit {clean!r}) not found in Hevy catalog."
+            )
+        return ResolvedCircuit(
+            tb_name=clean,
+            hevy_title=hit[0],
+            template_id=hit[1],
+            default_sets=list(entry.get("default_sets") or []),
+            use_tb_notes=bool(entry.get("use_tb_notes", True)),
+            note_prefix=(entry.get("note_prefix") or "").strip(),
         )
 
     def is_skipped(self, tb_name: str) -> bool:
